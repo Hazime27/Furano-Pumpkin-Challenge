@@ -1,0 +1,253 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>富良野かぼちゃ団子大作戦！～母ちゃん激おこ注意報～</title>
+<style>
+/* layout: one portrait canvas (mom / board / bowl), overlays on top. single look: steel kitchen counter */
+:root{--steel:#4a4c4e;--paper:#f6f3ea;--ink:#2a211c;--kabocha:#d99412;--azuki:#5b1f24;--font:"Zen Maru Gothic","Hiragino Maru Gothic ProN",sans-serif;color-scheme:dark}
+html,body{height:100%}
+body{background:#2f3133;color:var(--paper);font-family:var(--font);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));box-sizing:border-box;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#wrap{position:relative;width:min(100%,430px,calc((100vh - 24px) * 4 / 7));aspect-ratio:4/7}
+canvas{width:100%;height:100%;display:block;border-radius:10px;touch-action:none;user-select:none;-webkit-user-select:none}
+.panel{position:absolute;inset:auto 5% 4% 5%;background:var(--paper);color:var(--ink);border-radius:10px;padding:16px 18px;text-align:center;box-shadow:0 8px 30px #0008}
+h1{margin:0 0 8px;font-size:22px;font-weight:900}
+p{margin:6px 0;font-size:14px;line-height:1.6}
+button{font:900 18px var(--font);background:var(--azuki);color:#fff;border:0;border-radius:8px;padding:12px 34px;margin-top:8px;cursor:pointer}
+button:focus-visible{outline:3px solid var(--kabocha);outline-offset:2px}
+.share{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:10px 0 2px}
+.share a,.share button{font:900 14px var(--font);color:#fff;background:#111;border:0;border-radius:8px;padding:10px 14px;margin:0;text-decoration:none;cursor:pointer}
+.share .line{background:#067a37}.share .copy{background:#6a5a4e}
+.share a:focus-visible{outline:3px solid var(--kabocha);outline-offset:2px}
+textarea{width:100%;box-sizing:border-box;font:12px/1.5 var(--font);resize:none;margin-top:6px}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;900&display=swap">
+<div id="wrap">
+<canvas id="c" width="800" height="1400" aria-label="かぼちゃ団子を切ってお汁粉に入れるゲーム"></canvas>
+<div class="panel" id="start">
+<h1>かぼちゃ団子 こぼすな！</h1>
+<p>⓪ <b>長押し</b>でラップを引っぱる。<b>「ひっかかった！」で指を離す</b>（3周）<br>① 棒をタップして<b>輪切り</b><br>② 団子を指で運んで<b>お椀</b>へ<br>③ 高い所から落とすと<b>お母さんが怒る</b>（汁の中まで<b>そ〜っと</b>下ろすのがコツ）</p>
+<p>1本ぜんぶ入れたらクリア。厚切りは枚数が減るけど、はねやすいよ。</p>
+<button id="go">切りはじめる</button>
+</div>
+<div class="panel" id="end" hidden>
+<h1 id="title"></h1><p id="detail"></p><p id="best"></p>
+<div class="share">
+<a id="shx" target="_blank" rel="noopener">Xでシェア</a>
+<a id="shl" class="line" target="_blank" rel="noopener">LINEで送る</a>
+<a id="sht" target="_blank" rel="noopener">Threads</a>
+<button type="button" class="copy" id="shc">文とリンクをコピー</button>
+</div>
+<textarea id="shtext" rows="3" readonly hidden aria-label="シェアする文とリンク"></textarea>
+<button id="again">もう1本切る</button>
+</div>
+</div>
+<script>
+const cv=document.getElementById('c'),g=cv.getContext('2d');
+const L=40,R=360,LOGY=262,B={x:200,y:590,rx:108,ry:34};
+let S,ac;
+const LAYERS=3,TURN=1.8; // wraps, seconds of pulling per turn
+function reset(){S={on:false,t:0,end:R,piece:null,anger:0,spill:0,count:0,drops:[],stains:[],say:'ばんげのおやつ、手伝って〜',shake:0,knife:0,kx:R,float:[],msg:'',layers:LAYERS,hold:null,prog:0,ten:0,snag:0,next:1,tears:0,scraps:[]};S.say='まず、ラップ剥がして〜'}
+reset();
+function beep(f,d,type='triangle'){if(!ac)return;const o=ac.createOscillator(),v=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,ac.currentTime);o.frequency.exponentialRampToValueAtTime(f/2,ac.currentTime+d);v.gain.setValueAtTime(.15,ac.currentTime);v.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(v).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}
+function begin(){try{ac=ac||new AudioContext();ac.resume()}catch(e){}reset();S.on=true;start.hidden=end.hidden=true}
+go.onclick=again.onclick=begin;
+const APP_URL='https://claude.ai/artifact/VG16hwLstGWVboAbKWqrF9';
+let shareFull='';
+function setShare(win,total){
+ const msg=(win?`富良野かぼちゃ団子大作戦！～母ちゃん激おこ注意報～${total.toFixed(1)}秒（こぼした量${S.spill}mL）「${title.textContent}」`:`富良野かぼちゃ団子大作戦！～母ちゃん激おこ注意報～で${S.spill}mLこぼして、お母さん激怒…`)+' #かぼちゃ団子こぼすな';
+ const t=encodeURIComponent(msg),u=encodeURIComponent(APP_URL);
+ shareFull=msg+'\n'+APP_URL;
+ shx.href=`https://x.com/intent/post?text=${t}&url=${u}`;
+ shl.href=`https://social-plugins.line.me/lineit/share?url=${u}&text=${t}`;
+ sht.href=`https://www.threads.net/intent/post?text=${encodeURIComponent(shareFull)}`;
+ shc.textContent='文とリンクをコピー';shtext.value=shareFull;shtext.hidden=true;
+}
+shc.onclick=()=>{
+ const manual=()=>{shtext.hidden=false;shtext.select();shc.textContent='下の文を長押しでコピー'};
+ try{navigator.clipboard.writeText(shareFull).then(()=>{shc.textContent='コピーしました'},manual)}catch(e){manual()}
+};
+const pick=a=>a[Math.random()*a.length|0];
+function pos(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*400,y:(e.clientY-r.top)/r.height*700}}
+cv.addEventListener('pointerdown',e=>{
+ if(!S.on)return;e.preventDefault();const p=pos(e),q=S.piece;
+ if(S.layers){if(S.hold===null){S.hold=e.pointerId;cv.setPointerCapture(e.pointerId)}return}
+ if(!q){
+  if(p.x>=L&&p.x<=S.end&&Math.abs(p.y-LOGY)<60){
+   let w=Math.max(24,Math.min(80,S.end-p.x));w=Math.min(w,S.end-L);
+   if(S.end-L-w<24)w=S.end-L;
+   S.kx=S.end-w;S.knife=.18;S.end-=w;
+   S.piece={w,x:Math.min(340,S.kx+w/2),y:365,state:'rest'};beep(180,.09,'square');
+  }
+ }else if(q.state==='rest'&&Math.hypot(p.x-q.x,p.y-q.y)<65){
+  q.state='held';q.id=e.pointerId;q.off=e.pointerType==='touch'?42:0;
+  q.dx=q.x-p.x;q.dy=e.pointerType==='touch'?-q.off:q.y-p.y;
+  q.trail=[{x:q.x,y:q.y,t:e.timeStamp}];cv.setPointerCapture(e.pointerId);
+ }
+});
+function peelStep(dt){
+ if(S.hold===null){S.ten=Math.max(0,S.ten-dt*1.3);S.snag=0;return}
+ // the wrap catches at random moments: tension shoots up and you have to let go
+ if(S.snag>0)S.snag-=dt;
+ else if((S.next-=dt)<=0){S.snag=.45;S.next=.5+Math.random()*1.1;beep(1100,.07,'square')}
+ S.ten+=dt*(S.snag>0?1.5:.38);S.prog+=dt/TURN*(S.snag>0?.3:1);
+ if(S.ten>=1)return tear();
+ if(S.prog>=1){
+  S.layers--;S.prog=0;S.scraps.push({x:200,y:370,vy:-120,life:.8});beep(620,.16,'sine');
+  if(S.layers)S.say=S.layers==2?'まだ巻いてあるよ':'あと1周だべさ';
+  else{S.hold=null;S.ten=0;S.say='剥けたね！ 早く切って〜'}
+ }
+}
+function tear(){
+ S.hold=null;S.prog=0;S.ten=0;S.snag=0;S.tears++;S.anger=Math.min(100,S.anger+6);S.shake=.2;beep(1400,.18,'sawtooth');
+ S.float.push({text:'ビリッ！',x:200,y:LOGY+100,life:1,bad:true});S.say=pick(['あ〜あ、ちぎれた','この周、やり直しだよ','はんかくさいねぇ']);
+ if(S.anger>=100)over(false);
+}
+function peelEnd(e){if(S.hold===e.pointerId)S.hold=null}
+cv.addEventListener('pointerup',peelEnd);cv.addEventListener('pointercancel',peelEnd);
+function speed(q,now){const a=q.trail.filter(s=>now-s.t<90);if(a.length<2)return{x:0,y:0};const f=a[0],l=a[a.length-1],d=Math.max(.03,(l.t-f.t)/1000);return{x:(l.x-f.x)/d,y:(l.y-f.y)/d}}
+const inBowl=(x,y)=>((x-B.x)/B.rx)**2+((y-B.y)/B.ry)**2<1;
+cv.addEventListener('pointermove',e=>{
+ const q=S.piece;if(!S.on||!q||q.state!=='held'||e.pointerId!==q.id)return;
+ const p=pos(e),ox=q.x,oy=q.y;q.x=Math.max(20,Math.min(380,p.x+q.dx));q.y=Math.max(200,Math.min(680,p.y+q.dy));
+ q.trail.push({x:q.x,y:q.y,t:e.timeStamp});if(q.trail.length>12)q.trail.shift();
+ // sample along the path so a fast swipe cannot skip over the soup
+ for(let i=1;i<=8;i++){const x=ox+(q.x-ox)*i/8,y=oy+(q.y-oy)*i/8;
+  if(inBowl(x,y)){const v=speed(q,e.timeStamp);q.x=x;q.y=y;land(Math.hypot(v.x*.4,v.y));break}}
+});
+function release(e){
+ const q=S.piece;if(!S.on||!q||q.state!=='held'||e.pointerId!==q.id)return;
+ const v=speed(q,e.timeStamp);q.state='fall';q.vy=Math.max(0,v.y);q.vx=v.x*.25;
+ q.target=Math.abs(q.x-B.x)<B.rx&&q.y<B.y?B.y:Math.max(q.y,660);
+}
+cv.addEventListener('pointerup',release);cv.addEventListener('pointercancel',release);
+function addSpill(ml,x,y){
+ S.spill+=ml;S.anger=Math.min(100,S.anger+ml*.6);
+ for(let i=0;i<Math.min(14,ml/3);i++)S.stains.push({x:x+(Math.random()-.5)*300,y:y+10+Math.random()*75,r:3+Math.random()*(4+ml/8)});
+}
+function land(v){
+ const q=S.piece,edge=Math.abs(q.x-B.x)/B.rx;
+ let ml=Math.max(0,v-260)/16*(q.w/40);
+ if(edge>.72)ml+=6*q.w/40;
+ ml=Math.round(Math.min(70,ml));
+ for(let i=0;i<4+ml;i++)S.drops.push({x:q.x,y:B.y-8,vx:(Math.random()-.5)*(80+ml*7),vy:-40-Math.random()*(60+ml*8),life:.6});
+ if(ml){addSpill(ml,q.x,B.y+20);S.shake=Math.min(.4,ml/60)}
+ S.say=ml==0?pick(['じょうずだべさ','いいあんばいだねぇ','そうそう、そ〜っとね']):ml<12?pick(['あらら、ちょっとはねたよ','気ぃつけてや']):ml<30?pick(['汁まかしてるっしょ！','もっと、そ〜っと！']):pick(['なまらこぼしてるべさ！！','あんた何してんの！！','割烹着にはねたっしょ！！']);
+ S.float.push({text:ml?ml+'mL こぼれた':'ぽちゃん',x:q.x,y:B.y-45,life:1,bad:ml>0});
+ beep(ml?160:520,ml?.3:.14,ml?'sawtooth':'sine');
+ finishPiece(q);
+}
+function miss(){
+ const q=S.piece;addSpill(15,q.x,q.y-30);S.anger=Math.min(100,S.anger+8);S.say=pick(['食べ物を落とさない！','どこさ入れてんの！']);
+ S.float.push({text:'落とした！',x:q.x,y:q.y-30,life:1,bad:true});beep(90,.3,'square');S.shake=.3;
+ finishPiece(q,true);
+}
+function finishPiece(q,lost){
+ if(!lost){S.count++;(S.bowl=S.bowl||[]).push({x:Math.max(-70,Math.min(70,q.x-B.x))*.8+(Math.random()-.5)*20,y:(Math.random()-.5)*22,r:8+q.w*.17})}
+ S.piece=null;
+ if(S.anger>=100)over(false);else if(S.end<=L+.5)over(true);
+}
+function over(win){
+ S.on=false;const t=S.t,total=t+S.spill*.2;
+ title.textContent=!win?'お母さん、激怒':S.spill==0?'こぼさず名人':S.anger<30?'自慢の子だべさ':S.anger<65?'まあまあ許された':'ギリギリ無事';
+ detail.innerHTML=win?`タイム ${t.toFixed(1)}秒 ／ こぼした量 ${S.spill}mL<br>お椀に入った団子 ${S.count}個 ／ ラップをちぎった ${S.tears}回<br><b>記録 ${total.toFixed(1)}秒</b>（1mL＝0.2秒の罰）`:`こぼした量 ${S.spill}mL<br>「もう、台所さ入らないで！」`;
+ let b=0;try{b=+localStorage.getItem('dangoBest3')||0}catch(e){}
+ if(win&&(!b||total<b)){b=total;try{localStorage.setItem('dangoBest3',b)}catch(e){}}
+ best.textContent=b?`自己ベスト ${b.toFixed(1)}秒`:'';
+ setShare(win,total);
+ if(!win)S.say='いいかげんにしなさい！！';
+ setTimeout(()=>{if(!S.on)end.hidden=false},700);
+}
+/* drawing */
+function oval(x,y,rx,ry,c){g.fillStyle=c;g.beginPath();g.ellipse(x,y,rx,ry,0,0,7);g.fill()}
+function box(x,y,w,h,r,c){g.fillStyle=c;g.beginPath();g.roundRect(x,y,w,h,r);g.fill()}
+function line(c,w,...p){g.strokeStyle=c;g.lineWidth=w;g.lineCap=g.lineJoin='round';g.beginPath();g.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)g.lineTo(p[i],p[i+1]);g.stroke()}
+function text(s,x,y,size,c,al='center'){g.font=`900 ${size}px "Zen Maru Gothic",sans-serif`;g.textAlign=al;g.textBaseline='middle';g.fillStyle=c;g.fillText(s,x,y)}
+function mom(a,time){
+ const lv=a>=100?3:a>=60?2:a>=25?1:0,x=70+(lv>1?Math.sin(time*40)*lv:0);
+ // kappogi: white smock, round neck, gathered sleeves
+ box(x-48,128,96,62,[34,34,4,4],'#f4f2ec');
+ oval(x-50,168,16,24,'#f4f2ec');oval(x+50,168,16,24,'#f4f2ec');
+ line('#c9c5ba',2,x-42,185,x-58,185);line('#c9c5ba',2,x+42,185,x+58,185);
+ line('#c9c5ba',2,x-16,130,x,142,x+16,130);line('#c9c5ba',2,x,142,x,188);
+ oval(x,86,41,41,'#3a2b24');for(let i=0;i<11;i++){const a=Math.PI*(.85+i*.13);oval(x+Math.cos(a)*38,88+Math.sin(a)*38,14,14,'#3a2b24')}
+ oval(x,95,34,37,lv==3?'#e8725a':lv==2?'#f0a283':'#f3c9a4');
+ for(const[i,j]of[[-26,66],[-9,59],[9,59],[26,66]])oval(x+i,j,13,11,'#3a2b24');
+ const k='#2a211c';
+ if(lv==0){line(k,3,x-19,92,x-13,87,x-7,92);line(k,3,x+7,92,x+13,87,x+19,92);line(k,3,x-10,110,x,116,x+10,110)}
+ else{
+  const s=lv*3;line(k,3.5,x-21,82-s/2,x-7,82+s/2);line(k,3.5,x+21,82-s/2,x+7,82+s/2);
+  oval(x-13,93,3.5,lv==3?5:3.5,k);oval(x+13,93,3.5,lv==3?5:3.5,k);
+  if(lv==3){oval(x,115,13,10,'#5b1f24');box(x-10,106,20,5,2,'#fff')}
+  else line(k,3,x-10,116,x,lv==2?108:113,x+10,116);
+ }
+ if(lv>=2){const mx=x+36,my=52;for(const[i,j]of[[-1,-1],[1,-1],[-1,1],[1,1]])line('#ff3b2f',4,mx+i*12,my+j*4,mx+i*4,my+j*4,mx+i*4,my+j*12)}
+}
+function wrapLog(x0,x1){
+ const w=x1-x0;if(w<1)return;
+ box(x0,LOGY-34,w,68,[18,6,6,18],'#c98712');
+ box(x0+4,LOGY-27,Math.max(0,w-8),15,7,'#e8ac22');box(x0+4,LOGY+18,Math.max(0,w-8),12,6,'#9c660d');
+ g.save();g.beginPath();g.rect(x0,LOGY-37,w,74);g.clip();
+ for(let i=0;i<S.layers*18;i++){const px=L+(i*67)%320,py=LOGY-32+(i*29)%62;line(`rgba(255,255,255,${.18+(i%4)*.09})`,1+(i%3)*.5,px,py,px+7+(i%5)*3,py+((i%7)-3)*3)}
+ g.restore();
+ if(S.layers){g.fillStyle=`rgba(255,255,255,${S.layers*.05})`;g.fillRect(x0,LOGY-37,w,74);line('rgba(255,255,255,.6)',2,x0+6,LOGY-37,x1-2,LOGY-36)}
+ oval(x1,LOGY,9,34,'#efb62c');
+}
+function peelDraw(){
+ for(const c of S.scraps){oval(c.x,c.y,24,21,'rgba(255,255,255,.4)');line('#fff',1.5,c.x-18,c.y-4,c.x-4,c.y+12,c.x+3,c.y-15,c.x+15,c.y+9,c.x-12,c.y+7,c.x+19,c.y-6)}
+ if(!S.layers||!S.on)return;
+ const on=S.hold!==null,hot=S.snag>0&&on,j=hot?(Math.random()-.5)*8:0,y=LOGY+34+S.prog*80;
+ // the loose sheet hangs from the log and gets longer as you pull
+ g.fillStyle=hot?'rgba(255,150,130,.5)':'rgba(255,255,255,.3)';g.beginPath();g.moveTo(L+6,LOGY+30);g.lineTo(R-6,LOGY+30);g.lineTo(R-40+j,y+14);g.lineTo(L+40+j,y+14);g.fill();
+ line('#fff',2.5,L+6,LOGY+30,L+40+j,y+14,R-40+j,y+14,R-6,LOGY+30);
+ oval(200+j,y+16,26,13,'#fff');text('▼',200+j,y+17,13,'#5b1f24');
+ text(`ラップ 残り${S.layers}周`,200,432,16,'#fff');
+ box(60,446,280,12,6,'#2a2b2c');box(60,446,Math.max(12,280*S.prog),12,6,'#f6f3ea');
+ text('ちぎれそう度',60,477,13,'#fff','left');box(60,488,280,26,13,'#2a2b2c');
+ if(S.ten>0)box(60,488,Math.max(26,280*S.ten),26,13,S.ten<.5?'#8fc15a':S.ten<.75?'#f0b72e':'#ef4a37');
+ text(hot?'ひっかかった！離して！':on?'ぐい〜っ…引っぱり中':'画面を長押しで引っぱる',200,528,hot?21:17,hot?'#ffb0a0':'#fff');
+}
+function disc(x,y,w){const th=w*.45;oval(x,y+th/2,31,19,'#a56c0c');g.fillStyle='#a56c0c';g.fillRect(x-31,y-th/2,62,th);oval(x,y-th/2,31,19,'#f0b72e');oval(x-8,y-th/2-4,10,5,'#f8cc55')}
+function draw(time){
+ g.setTransform(2,0,0,2,0,0);
+ const bg=g.createLinearGradient(0,0,400,700);bg.addColorStop(0,'#686b6d');bg.addColorStop(.5,'#515355');bg.addColorStop(1,'#3d3f41');g.fillStyle=bg;g.fillRect(0,0,400,700);
+ if(S.shake>0)g.translate((Math.random()-.5)*14*S.shake*3,(Math.random()-.5)*8*S.shake*3);
+ mom(S.anger,time);
+ box(134,50,254,70,14,'#f6f3ea');g.fillStyle='#f6f3ea';g.beginPath();g.moveTo(136,80);g.lineTo(114,98);g.lineTo(136,98);g.fill();
+ text(S.say,261,85,S.say.length>13?15:17,'#2a211c');
+ text(`${S.t.toFixed(1)}秒`,386,26,22,'#fff','right');text(`団子 ${S.count}個`,134,26,16,'#fff','left');
+ text('お母さんの怒り',134,141,13,'#fff','left');box(134,152,252,14,7,'#2a2b2c');
+ if(S.anger>0)box(134,152,Math.max(14,252*S.anger/100),14,7,S.anger<25?'#8fc15a':S.anger<60?'#f0b72e':'#ef4a37');
+ text(`こぼした量 ${S.spill}mL`,386,182,13,'#fff','right');
+ box(18,212,364,102,8,'#c9a370');for(let i=0;i<5;i++)line('#b8915f',1.5,28,224+i*20,372,228+i*19);
+ wrapLog(L,S.end);
+ if(S.knife>0){const y=LOGY+22-S.knife*300;box(S.kx-3,y-60,7,82,2,'#e7eaec');box(S.kx-5,y-104,11,46,4,'#6b4228')}
+ for(const s of S.stains)oval(s.x,s.y,s.r,s.r*.55,'#5b1f24');
+ // owan
+ g.fillStyle='#1c1411';g.beginPath();g.moveTo(B.x-128,B.y);g.bezierCurveTo(B.x-112,B.y+92,B.x+112,B.y+92,B.x+128,B.y);g.fill();
+ box(B.x-48,B.y+60,96,18,5,'#1c1411');
+ oval(B.x,B.y,128,44,'#1c1411');oval(B.x,B.y,119,39,'#a5271f');oval(B.x,B.y+2,B.rx,B.ry,'#5b1f24');
+ for(let i=0;i<34;i++){const a=i*2.4,r=Math.sqrt(i/34)*.88;oval(B.x+Math.cos(a)*r*B.rx,B.y+2+Math.sin(a)*r*B.ry,4,2.8,'#7a3034')}
+ for(const d of S.bowl||[]){oval(B.x+d.x,B.y+d.y*.8+3,d.r*1.25,d.r*.8,'#a56c0c');oval(B.x+d.x,B.y+d.y*.8,d.r*1.2,d.r*.7,'#e5a822')}
+ const q=S.piece;
+ if(q){if(q.state==='held'&&Math.abs(q.x-B.x)<B.rx&&q.y<B.y){g.setLineDash([4,6]);line('rgba(255,255,255,.55)',2,q.x,q.y+22,q.x,B.y);g.setLineDash([])}
+  disc(q.x,q.y,q.w);if(q.state==='rest')text('つまんで お椀へ ↓',200,420,15,'#fff')}
+ else if(S.on&&!S.layers&&S.count<2)text('↑ 棒をタップして切る（右はしから）',200,338,15,'#fff');
+ peelDraw();
+ for(const d of S.drops)oval(d.x,d.y,3.5,3.5,'#7d2a30');
+ for(const f of S.float){g.globalAlpha=Math.min(1,f.life*2);g.lineWidth=4;g.strokeStyle='#2a211c';g.font='900 20px "Zen Maru Gothic",sans-serif';g.textAlign='center';g.textBaseline='middle';g.strokeText(f.text,f.x,f.y);text(f.text,f.x,f.y,20,f.bad?'#ffb0a0':'#fff');g.globalAlpha=1}
+}
+let last=performance.now();
+function loop(now){
+ const dt=Math.min(.05,(now-last)/1000);last=now;
+ if(S.on)S.t+=dt;
+ S.knife=Math.max(0,S.knife-dt);S.shake=Math.max(0,S.shake-dt);
+ for(const d of S.drops){d.x+=d.vx*dt;d.y+=d.vy*dt;d.vy+=700*dt;d.life-=dt}S.drops=S.drops.filter(d=>d.life>0);
+ for(const f of S.float){f.y-=30*dt;f.life-=dt}S.float=S.float.filter(f=>f.life>0);
+ if(S.on&&S.layers)peelStep(dt);
+ for(const c of S.scraps){c.x-=320*dt;c.y+=c.vy*dt;c.vy+=300*dt;c.life-=dt}S.scraps=S.scraps.filter(c=>c.life>0);
+ const q=S.piece;
+ if(S.on&&q&&q.state==='fall'){q.vy+=1400*dt;q.y+=q.vy*dt;q.x+=q.vx*dt;if(q.y>=q.target){q.y=q.target;q.target===B.y&&Math.abs(q.x-B.x)<B.rx?land(q.vy):miss()}}
+ draw(now/1000);requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+
+</body></html>
