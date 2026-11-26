@@ -52,7 +52,7 @@ go.onclick=again.onclick=begin;
 const APP_URL='https://claude.ai/artifact/VG16hwLstGWVboAbKWqrF9';
 let shareFull='';
 function setShare(win,total){
- const msg=(win?`富良野かぼちゃ団子大作戦！～母ちゃん激おこ注意報～${total.toFixed(1)}秒（こぼした量${S.spill}mL）「${title.textContent}」`:`富良野かぼちゃ団子大作戦！～母ちゃん激おこ注意報～で${S.spill}mLこぼして、お母さん激怒…`)+' #かぼちゃ団子こぼすな';
+ const msg=(win?`富良野かぼちゃ団子大作戦！～母ちゃん激おこ注意報～${total.toFixed(1)}秒（こぼした量${S.spill}mL）「${title.textContent}」`:`富良野かぼちゃ団子大作戦！${S.spill}mLこぼして、お母さん激怒…`)+' #富良野かぼちゃ団子大作戦！';
  const t=encodeURIComponent(msg),u=encodeURIComponent(APP_URL);
  shareFull=msg+'\n'+APP_URL;
  shx.href=`https://x.com/intent/post?text=${t}&url=${u}`;
