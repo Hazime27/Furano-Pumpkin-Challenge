@@ -49,7 +49,7 @@ reset();
 function beep(f,d,type='triangle'){if(!ac)return;const o=ac.createOscillator(),v=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,ac.currentTime);o.frequency.exponentialRampToValueAtTime(f/2,ac.currentTime+d);v.gain.setValueAtTime(.15,ac.currentTime);v.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(v).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}
 function begin(){try{ac=ac||new AudioContext();ac.resume()}catch(e){}reset();S.on=true;start.hidden=end.hidden=true}
 go.onclick=again.onclick=begin;
-const APP_URL='https://claude.ai/artifact/VG16hwLstGWVboAbKWqrF9';
+const APP_URL='https://hazime27.github.io/Furano-Pumpkin-Challenge/';
 let shareFull='';
 function setShare(win,total){
  const msg=(win?`富良野かぼちゃ団子大作戦！～母ちゃん激おこ注意報～${total.toFixed(1)}秒（こぼした量${S.spill}mL）「${title.textContent}」`:`富良野かぼちゃ団子大作戦！${S.spill}mLこぼして、お母さん激怒…`)+' #富良野かぼちゃ団子大作戦！';
